@@ -33,7 +33,7 @@ jobs:
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text()
-          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n'
+          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
           if "android.permission.RECORD_AUDIO" not in content:
               content = content.replace("    <application", permission + "    <application", 1)
               manifest.write_text(content)
@@ -45,7 +45,7 @@ jobs:
           if marker in content and '"proguard-rules.pro"' not in content:
               content = content.replace(
                   marker,
-                  marker + '\\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
+                  marker + '\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
                   1,
               )
           app_gradle.write_text(content)
@@ -62,13 +62,13 @@ jobs:
           }
           """
           if 'if (name == "tflite_flutter")' not in content:
-              root_gradle.write_text(content + "\\n" + snippet)
+              root_gradle.write_text(content + "\n" + snippet)
           PY
 
       - name: Add ONNX Runtime keep rules
         run: |
           mkdir -p android/app
-          printf '%s\\n' '-keep class ai.onnxruntime.** { *; }' > android/app/proguard-rules.pro
+          printf '%s\n' '-keep class ai.onnxruntime.** { *; }' > android/app/proguard-rules.pro
 
       - name: Resolve packages
         run: flutter pub get
