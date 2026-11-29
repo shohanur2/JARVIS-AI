@@ -162,7 +162,7 @@ class _AssistantHomeState extends State<AssistantHome>
     await _wakeWordService.stop();
     if (!mounted) return;
     setState(() {
-      _wakeEnabled = false;
+      _wakeEnabled = true;
       _wakeStatus = 'Jarvis detected — listening for your command';
     });
     await _startListening();
