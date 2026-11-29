@@ -33,10 +33,14 @@ jobs:
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text()
-          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
-          if "android.permission.RECORD_AUDIO" not in content:
-              content = content.replace("    <application", permission + "    <application", 1)
-              manifest.write_text(content)
+          permissions = [
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+          ]
+          for permission in permissions:
+              if permission not in content:
+                  content = content.replace("    <application", permission + "\\n    <application", 1)
+          manifest.write_text(content)
 
           app_gradle = Path("android/app/build.gradle.kts")
           content = app_gradle.read_text()
