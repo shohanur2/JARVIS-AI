@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'services/gemini_service.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import 'services/wake_word_service.dart';
@@ -44,6 +45,7 @@ class _AssistantHomeState extends State<AssistantHome>
   final stt.SpeechToText _speech = stt.SpeechToText();
   final FlutterTts _tts = FlutterTts();
   final WakeWordService _wakeWordService = WakeWordService();
+  final GeminiService _gemini = GeminiService();
   late final AnimationController _pulse;
   bool _available = false;
   bool _listening = false;
@@ -101,7 +103,7 @@ class _AssistantHomeState extends State<AssistantHome>
 
   Future<void> _startWakeWord() async {
     if (!mounted) return;
-    setState(() => _wakeStatus = 'Loading offline Hey Jarvis model...');
+    setState(() => _wakeStatus = 'Loading offline Jarvis wake-word model...');
 
     await _wakeWordService.start(
       onDetected: () {
@@ -120,7 +122,7 @@ class _AssistantHomeState extends State<AssistantHome>
     setState(() {
       _wakeEnabled = _wakeWordService.isRunning;
       _wakeStatus = _wakeEnabled
-          ? 'Listening for “Hey Jarvis” on this device'
+          ? 'Listening for “Jarvis” on this device'
           : _wakeStatus;
     });
   }
@@ -175,30 +177,26 @@ class _AssistantHomeState extends State<AssistantHome>
   }
 
   Future<void> _handleCommand(String command) async {
-    final normalized = command.trim().toLowerCase();
-    String answer;
+    if (!mounted) return;
+    setState(() {
+      _status = 'THINKING';
+      _listening = false;
+      _reply = 'One moment, Sir...';
+    });
 
-    if (normalized.isEmpty) {
-      answer = 'I did not catch that. Please say it again.';
-    } else if (normalized.contains('hello') ||
-        normalized.contains('হ্যালো') ||
-        normalized.contains('হ্যালো')) {
-      answer = 'Hello, Sir. I am listening.';
-    } else if (normalized.contains('your name') ||
-        normalized.contains('তোমার নাম')) {
-      answer = 'I am JARVIS, your personal assistant.';
-    } else if (normalized.contains('time')) {
-      final now = TimeOfDay.now();
-      answer = 'The time is ${now.format(context)}.';
-    } else {
-      answer = 'I heard you say: $command. My AI brain connection is the next milestone.';
+    String answer;
+    try {
+      answer = await _gemini.ask(command);
+    } on GeminiException catch (error) {
+      answer = error.message;
+    } catch (_) {
+      answer = 'I could not reach the AI service. Please check your internet connection and try again.';
     }
 
     if (!mounted) return;
     setState(() {
       _reply = answer;
       _status = 'RESPONSE READY';
-      _listening = false;
     });
     await _tts.speak(answer);
     if (_wakeEnabled) {
@@ -220,6 +218,7 @@ class _AssistantHomeState extends State<AssistantHome>
     _pulse.dispose();
     _speech.stop();
     _wakeWordService.dispose();
+    _gemini.dispose();
     _tts.stop();
     super.dispose();
   }
@@ -308,7 +307,7 @@ class _AssistantHomeState extends State<AssistantHome>
                       size: 18,
                     ),
                     label: Text(
-                      _wakeEnabled ? 'DISABLE “HEY JARVIS” WAKE WORD' : 'SET UP “HEY JARVIS” WAKE WORD',
+                      _wakeEnabled ? 'DISABLE “JARVIS” WAKE WORD' : 'SET UP “JARVIS” WAKE WORD',
                       style: const TextStyle(fontSize: 10, letterSpacing: 1.1),
                     ),
                     style: OutlinedButton.styleFrom(
