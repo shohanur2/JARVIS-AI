@@ -26,17 +26,49 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name jarvis_ai --org com.jarvisai .
 
-      - name: Add microphone permission
+      - name: Configure Android microphone and native inference
         run: |
           python3 - <<'PY'
           from pathlib import Path
+
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text()
-          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n'
           if "android.permission.RECORD_AUDIO" not in content:
               content = content.replace("    <application", permission + "    <application", 1)
               manifest.write_text(content)
+
+          app_gradle = Path("android/app/build.gradle.kts")
+          content = app_gradle.read_text()
+          content = content.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
+          marker = "    release {"
+          if marker in content and '"proguard-rules.pro"' not in content:
+              content = content.replace(
+                  marker,
+                  marker + '\\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
+                  1,
+              )
+          app_gradle.write_text(content)
+
+          root_gradle = Path("android/build.gradle.kts")
+          content = root_gradle.read_text()
+          snippet = """
+          subprojects {
+              if (name == "tflite_flutter") {
+                  tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                      compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+                  }
+              }
+          }
+          """
+          if 'if (name == "tflite_flutter")' not in content:
+              root_gradle.write_text(content + "\\n" + snippet)
           PY
+
+      - name: Add ONNX Runtime keep rules
+        run: |
+          mkdir -p android/app
+          printf '%s\\n' '-keep class ai.onnxruntime.** { *; }' > android/app/proguard-rules.pro
 
       - name: Resolve packages
         run: flutter pub get
@@ -45,9 +77,7 @@ jobs:
         run: flutter analyze
 
       - name: Build APK
-        env:
-          PICOVOICE_ACCESS_KEY: ${{ secrets.PICOVOICE_ACCESS_KEY }}
-        run: flutter build apk --release --dart-define=PICOVOICE_ACCESS_KEY="$PICOVOICE_ACCESS_KEY"
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
