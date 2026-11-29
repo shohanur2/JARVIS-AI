@@ -14,7 +14,6 @@ dependencies:
   flutter_tts: ^4.2.0
   wake_word_flutter: ^0.0.1
   path_provider: ^2.1.5
-  http: ^1.2.2
 
 dev_dependencies:
   flutter_test:
