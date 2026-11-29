@@ -1,8 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-
-import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -56,7 +52,6 @@ class _AssistantHomeState extends State<AssistantHome>
   String _reply = 'Good evening. JARVIS systems are initializing.';
   String _localeId = 'en_GB';
   bool _wakeEnabled = false;
-  String? _keywordModelPath;
   String _wakeStatus = 'Wake word is not configured';
 
   @override
@@ -101,42 +96,14 @@ class _AssistantHomeState extends State<AssistantHome>
   }
 
   Future<void> _configureWakeWord() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['ppn'],
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) return;
-
-      final selected = result.files.single;
-      final directory = await getApplicationSupportDirectory();
-      final destination = File('${directory.path}/jarvis.ppn');
-      if (selected.path != null) {
-        await File(selected.path!).copy(destination.path);
-      } else if (selected.bytes != null) {
-        await destination.writeAsBytes(selected.bytes!, flush: true);
-      } else {
-        throw Exception('Could not read the selected keyword model.');
-      }
-
-      _keywordModelPath = destination.path;
-      await _startWakeWord();
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _wakeStatus = 'Model setup failed: $error');
-    }
+    await _startWakeWord();
   }
 
   Future<void> _startWakeWord() async {
-    final modelPath = _keywordModelPath;
-    if (modelPath == null) {
-      await _configureWakeWord();
-      return;
-    }
+    if (!mounted) return;
+    setState(() => _wakeStatus = 'Loading offline Hey Jarvis model...');
 
     await _wakeWordService.start(
-      keywordModelPath: modelPath,
       onDetected: () {
         unawaited(_onWakeWordDetected());
       },
@@ -234,7 +201,7 @@ class _AssistantHomeState extends State<AssistantHome>
       _listening = false;
     });
     await _tts.speak(answer);
-    if (_wakeEnabled && _keywordModelPath != null) {
+    if (_wakeEnabled) {
       await _startWakeWord();
     }
   }
