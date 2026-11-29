@@ -26,6 +26,18 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name jarvis_ai --org com.jarvisai .
 
+      - name: Add microphone permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+          if "android.permission.RECORD_AUDIO" not in content:
+              content = content.replace("    <application", permission + "    <application", 1)
+              manifest.write_text(content)
+          PY
+
       - name: Resolve packages
         run: flutter pub get
 
@@ -33,7 +45,9 @@ jobs:
         run: flutter analyze
 
       - name: Build APK
-        run: flutter build apk --release
+        env:
+          PICOVOICE_ACCESS_KEY: ${{ secrets.PICOVOICE_ACCESS_KEY }}
+        run: flutter build apk --release --dart-define=PICOVOICE_ACCESS_KEY="$PICOVOICE_ACCESS_KEY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
