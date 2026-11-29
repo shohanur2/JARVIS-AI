@@ -154,7 +154,7 @@ class _AssistantHomeState extends State<AssistantHome>
       _wakeEnabled = _wakeWordService.isRunning;
       _wakeStatus = _wakeEnabled
           ? 'Listening for “Jarvis” on this device'
-          : 'Wake word could not be started';
+          : _wakeStatus;
     });
   }
 
