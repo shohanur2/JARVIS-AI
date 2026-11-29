@@ -1,102 +1,97 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:porcupine_flutter/porcupine_error.dart';
-import 'package:porcupine_flutter/porcupine_manager.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:wake_word_flutter/wake_word_flutter.dart';
 
-/// Offline wake-word detector for the custom Jarvis .ppn model.
-///
-/// This first integration runs while the Flutter app process is active.
-/// A dedicated Android microphone foreground service is a separate next step.
+/// Offline "Hey Jarvis" detection using the openWakeWord-compatible engine.
+/// The small classifier is downloaded once from the official openWakeWord
+/// release; detection itself runs locally on the device.
 class WakeWordService {
-  WakeWordService({
-    String? accessKey,
-  }) : _accessKey = accessKey ??
-            const String.fromEnvironment('PICOVOICE_ACCESS_KEY');
+  static const String _modelUrl =
+      'https://github.com/dscripka/openWakeWord/releases/download/'
+      'v0.5.1/hey_jarvis_v0.1.tflite';
 
-  final String _accessKey;
-  PorcupineManager? _manager;
+  WakeWordDetector? _detector;
+  StreamSubscription<WakeWordDetection>? _detectionSubscription;
   bool _running = false;
 
   bool get isRunning => _running;
 
   Future<void> start({
-    required String keywordModelPath,
     required VoidCallback onDetected,
     required ValueChanged<String> onError,
   }) async {
     if (_running) return;
 
-    if (_accessKey.isEmpty) {
-      onError(
-        'Picovoice AccessKey is missing. Add PICOVOICE_ACCESS_KEY as a '
-        'GitHub Actions secret and rebuild the app.',
-      );
-      return;
-    }
-
-    final model = File(keywordModelPath);
-    if (!await model.exists()) {
-      onError('Jarvis keyword model (.ppn) was not found.');
-      return;
-    }
-
-    final permission = await Permission.microphone.request();
-    if (!permission.isGranted) {
-      onError('Microphone permission is required for wake-word detection.');
-      return;
-    }
-
     try {
-      _manager = await PorcupineManager.fromKeywordPaths(
-        _accessKey,
-        [keywordModelPath],
-        (keywordIndex) {
-          if (keywordIndex == 0) onDetected();
-        },
-        errorCallback: (PorcupineException error) {
-          _running = false;
-          onError(error.message);
-        },
-      );
-      await _manager!.start();
-      _running = true;
+      _detector ??= await _loadDetector();
+      _detectionSubscription ??= _detector!.detections.listen((_) {
+        onDetected();
+      });
+
+      final started = await _detector!.start();
+      _running = started;
+      if (!started) {
+        onError('Microphone permission is required for wake-word detection.');
+      }
     } catch (error) {
       _running = false;
-      onError('Could not start Jarvis wake-word engine: $error');
-      await _releaseManager();
+      onError('Could not start offline Jarvis detection: $error');
     }
+  }
+
+  Future<WakeWordDetector> _loadDetector() async {
+    final directory = await getApplicationSupportDirectory();
+    final modelFile = File('${directory.path}/hey_jarvis_v0.1.tflite');
+
+    if (!await modelFile.exists() || await modelFile.length() == 0) {
+      final client = HttpClient();
+      try {
+        final request = await client.getUrl(Uri.parse(_modelUrl));
+        request.followRedirects = true;
+        final response = await request.close();
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException(
+            'Wake-word model download failed (HTTP ${response.statusCode}).',
+          );
+        }
+
+        final sink = modelFile.openWrite();
+        await response.pipe(sink);
+        if (await modelFile.length() == 0) {
+          await modelFile.delete();
+          throw const FormatException('Downloaded wake-word model is empty.');
+        }
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    return WakeWordDetector.loadFromFile(
+      modelFile,
+      threshold: 0.50,
+      refractory: const Duration(milliseconds: 1600),
+      gain: 1.0,
+    );
   }
 
   Future<void> stop() async {
-    final manager = _manager;
-    if (manager == null) {
+    final detector = _detector;
+    if (detector == null) {
       _running = false;
       return;
     }
-
-    try {
-      if (_running) await manager.stop();
-    } catch (_) {
-      // Continue releasing native resources even if stopping audio fails.
-    } finally {
-      _running = false;
-      await _releaseManager();
-    }
+    await detector.stop();
+    _running = false;
   }
 
-  Future<void> _releaseManager() async {
-    final manager = _manager;
-    _manager = null;
-    if (manager != null) {
-      try {
-        await manager.delete();
-      } catch (_) {
-        // Native resources may already have been released by the plugin.
-      }
-    }
+  Future<void> dispose() async {
+    _running = false;
+    await _detectionSubscription?.cancel();
+    _detectionSubscription = null;
+    await _detector?.dispose();
+    _detector = null;
   }
-
-  Future<void> dispose() => stop();
 }
