@@ -103,7 +103,7 @@ class _AssistantHomeState extends State<AssistantHome>
 
   Future<void> _startWakeWord() async {
     if (!mounted) return;
-    setState(() => _wakeStatus = 'Loading offline Jarvis wake-word model...');
+    setState(() => _wakeStatus = 'Loading offline Hey Jarvis model...');
 
     await _wakeWordService.start(
       onDetected: () {
@@ -122,7 +122,7 @@ class _AssistantHomeState extends State<AssistantHome>
     setState(() {
       _wakeEnabled = _wakeWordService.isRunning;
       _wakeStatus = _wakeEnabled
-          ? 'Listening for “Jarvis” on this device'
+          ? 'Listening for “Hey Jarvis” on this device'
           : _wakeStatus;
     });
   }
@@ -307,7 +307,7 @@ class _AssistantHomeState extends State<AssistantHome>
                       size: 18,
                     ),
                     label: Text(
-                      _wakeEnabled ? 'DISABLE “JARVIS” WAKE WORD' : 'SET UP “JARVIS” WAKE WORD',
+                      _wakeEnabled ? 'DISABLE “HEY JARVIS” WAKE WORD' : 'SET UP “HEY JARVIS” WAKE WORD',
                       style: const TextStyle(fontSize: 10, letterSpacing: 1.1),
                     ),
                     style: OutlinedButton.styleFrom(
